@@ -1,114 +1,491 @@
 <!doctype html>
-<html lang="uz"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rano Shop</title>
 <style>
-:root{--plum:#4a1942;--rose:#c2375a;--bg:#fbf7f9;--ink:#24141f;--card:#fff;--line:#eadde4}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px}
-header{background:var(--plum);color:#fff;padding:18px 16px;font:italic 26px serif}
-main{padding:12px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px}
-.item img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:90px 90px 8px 8px;background:var(--line)}
-.item p{font-size:14px;margin-top:4px}.price{color:var(--rose);font-weight:bold}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
-nav button{flex:1;background:none;color:var(--plum);border-radius:0;margin:0}
-button,input,select{font:inherit;width:100%;padding:13px;border-radius:10px;border:1px solid var(--line);margin-top:8px;background:#fff;color:var(--ink)}
-button{background:var(--plum);color:#fff;border:0}
-.red{background:var(--rose)}
-.row{background:var(--card);border-bottom:1px solid var(--line);padding:12px}
-#sheet{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:12px;display:none;z-index:2}
-#sheet img{width:100%;border-radius:12px}
-.pre{white-space:pre-wrap;margin:8px 0}
-.center{text-align:center;padding:60px 16px}.pin{font:bold 44px serif;color:var(--rose);margin:14px}
-</style></head><body>
-<header>Rano shop</header>
+  :root {
+    --primary: #3b1335;
+    --primary-light: #5c2253;
+    --accent: #e1306c;
+    --accent-soft: #fde8ef;
+    --bg: #f8f5f7;
+    --card: #ffffff;
+    --ink: #1f141d;
+    --muted: #7b6c77;
+    --line: #ede4ea;
+    --radius: 16px;
+    --shadow: 0 4px 16px rgba(59, 19, 53, 0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding-bottom: 84px;
+    min-height: 100vh;
+  }
+
+  /* Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+    color: #fff;
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 4px 14px rgba(59, 19, 53, 0.18);
+  }
+  header .brand {
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+  }
+  header .badge {
+    font-size: 11px;
+    background: rgba(255,255,255,0.18);
+    padding: 4px 10px;
+    border-radius: 99px;
+    backdrop-filter: blur(4px);
+  }
+
+  main { padding: 14px; max-width: 600px; margin: 0 auto; }
+
+  /* Search */
+  .search-wrap { position: relative; margin-bottom: 14px; }
+  .search-wrap input {
+    margin: 0;
+    padding: 12px 14px 12px 40px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    box-shadow: var(--shadow);
+    font-size: 14px;
+  }
+  .search-wrap svg {
+    position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+    width: 18px; height: 18px; stroke: var(--muted);
+  }
+
+  /* Product Grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .item {
+    background: var(--card);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.12s ease;
+  }
+  .item:active { transform: scale(0.97); }
+  .item img {
+    width: 100%;
+    aspect-ratio: 3/4;
+    object-fit: cover;
+    background: #efe6ec;
+    display: block;
+  }
+  .item-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; justify-content: space-between; }
+  .item-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.3;
+  }
+  .price {
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 14.5px;
+  }
+
+  /* Bottom Nav */
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 15;
+    display: flex;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 16px rgba(59, 19, 53, 0.05);
+  }
+  nav button {
+    flex: 1;
+    background: none;
+    color: var(--muted);
+    border: 0;
+    border-radius: 12px;
+    padding: 8px 4px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  nav button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+  nav button.active { color: var(--accent); background: var(--accent-soft); }
+
+  /* Controls */
+  button, input, select {
+    font: inherit;
+    width: 100%;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    margin-top: 10px;
+    background: #fff;
+    color: var(--ink);
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+    color: #fff;
+    border: 0;
+    font-weight: 600;
+    font-size: 14.5px;
+    box-shadow: 0 4px 12px rgba(59, 19, 53, 0.2);
+    cursor: pointer;
+  }
+  button:active { opacity: 0.9; transform: scale(0.99); }
+  button.red {
+    background: linear-gradient(135deg, #e1306c 0%, #c21e56 100%);
+    box-shadow: 0 4px 12px rgba(225, 48, 108, 0.25);
+  }
+  button.outline {
+    background: #fff;
+    color: var(--primary);
+    border: 1.5px solid var(--line);
+    box-shadow: none;
+  }
+
+  /* Cards & Lists */
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 16px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+  }
+  .row {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 13px;
+    margin-top: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+  }
+  .row small { color: var(--muted); font-size: 12px; }
+  .badge-sent {
+    display: inline-block;
+    background: #e6f7ed;
+    color: #1a7f46;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    margin-left: 6px;
+  }
+
+  /* Sheet (Detail & Admin Modals) */
+  #sheet {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    overflow-y: auto;
+    z-index: 30;
+    display: none;
+    padding-bottom: 32px;
+  }
+  .sheet-top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: rgba(248, 245, 247, 0.92);
+    backdrop-filter: blur(8px);
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sheet-back {
+    width: auto;
+    margin: 0;
+    padding: 8px 14px;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .sheet-content { padding: 14px; max-width: 600px; margin: 0 auto; }
+  #sheet .hero-img {
+    width: 100%;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 14px;
+    display: block;
+    background: #efe6ec;
+  }
+  .pre { white-space: pre-wrap; margin: 10px 0 14px; line-height: 1.5; color: #3a2d36; font-size: 14.5px; }
+
+  /* Center States */
+  .center { text-align: center; padding: 48px 18px; }
+  .center p { color: var(--muted); margin-top: 8px; line-height: 1.45; font-size: 14.5px; }
+  .icon-circle {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 700; margin-bottom: 16px;
+    box-shadow: 0 6px 18px rgba(225, 48, 108, 0.15);
+  }
+  .pin {
+    font: 800 42px Georgia, serif;
+    color: var(--accent);
+    background: var(--accent-soft);
+    display: inline-block;
+    padding: 10px 26px;
+    border-radius: 16px;
+    letter-spacing: 6px;
+    margin: 18px 0;
+  }
+  .menu-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card); color: var(--ink);
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+    padding: 16px; border-radius: var(--radius); margin-top: 10px;
+    text-align: left;
+  }
+  .menu-btn span { font-size: 12px; color: var(--muted); display: block; font-weight: 400; margin-top: 2px; }
+  h2 { font-size: 20px; color: var(--primary); }
+  .section-title { font-size: 16px; font-weight: 700; color: var(--primary); margin: 18px 0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Rano Shop</div>
+  <div class="badge">Online Butik</div>
+</header>
+
 <main id="main"></main>
+
 <nav id="nav" hidden>
-<button onclick="shop()">Do'kon</button><button onclick="profile()">Profil</button><button id="adm" onclick="admin()" hidden>Admin</button>
+  <button id="tab-shop" class="active" onclick="shop()">
+    <svg viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+    Do'kon
+  </button>
+  <button id="tab-profile" onclick="profile()">
+    <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+    Profil
+  </button>
+  <button id="adm" onclick="admin()" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    Admin
+  </button>
 </nav>
+
 <div id="sheet"></div>
+
 <script src="config.js"></script>
 <script>
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const money=n=>Number(n).toLocaleString("ru-RU");
-let token=localStorage.getItem("token"),user=null,items=[],users=[],reg=null,timer=null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const money = n => Number(n).toLocaleString("ru-RU");
+let token = localStorage.getItem("token"), user = null, items = [], users = [], reg = null, timer = null;
 
-async function api(path,method="GET",body){
-  const r=await fetch(API+path,{method,headers:{Authorization:token||"","Content-Type":"application/json"},body:body&&JSON.stringify(body)});
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok){const e=new Error(d.error||"Xatolik: "+r.status);e.status=r.status;throw e}
+function setTab(id) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+  if ($(id)) $(id).classList.add("active");
+}
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(API + path, {
+    method,
+    headers: { Authorization: token || "", "Content-Type": "application/json" },
+    body: body && JSON.stringify(body)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || "Xatolik: " + r.status); e.status = r.status; throw e; }
   return d;
 }
-window.onunhandledrejection=e=>alert(e.reason.message);
+window.onunhandledrejection = e => alert(e.reason?.message || "Xatolik yuz berdi");
 
-async function boot(){
-  if(token){
-    try{user=await api("/api/me");return enter()}
-    catch(e){
-      if(e.status!==401){$("main").innerHTML='<div class="center">Serverga ulanib bo\'lmadi<button onclick="boot()">Qayta urinish</button></div>';return}
+async function boot() {
+  if (token) {
+    try { user = await api("/api/me"); return enter(); }
+    catch (e) {
+      if (e.status !== 401) {
+        $("main").innerHTML = `<div class="card center"><div class="icon-circle">!</div><h2>Ulanish xatosi</h2><p>Serverga ulanib bo'lmadi. Internetni tekshiring.</p><button onclick="boot()">Qayta urinish</button></div>`;
+        return;
+      }
     }
   }
-  $("main").innerHTML='<div class="center"><h2>Xush kelibsiz</h2><p>Do\'konga kirish uchun Telegram orqali ro\'yxatdan o\'ting.</p><button onclick="register()">Ro\'yxatdan o\'tish</button></div>';
+  $("main").innerHTML = `<div class="card center"><div class="icon-circle">R</div><h2>Xush kelibsiz!</h2><p>Do'kondagi yangi kiyimlarni ko'rish va buyurtma berish uchun Telegram orqali ro'yxatdan o'ting.</p><button onclick="register()" style="margin-top:18px">Telegram orqali ro'yxatdan o'tish</button></div>`;
 }
-async function register(){
-  reg=await api("/api/session","POST");
-  token=reg.token;localStorage.setItem("token",token);
-  $("main").innerHTML=`<div class="center"><p>Botda shu kodni ko'rsangiz, tasdiqlang:</p><div class="pin">${reg.pin}</div>
-  <button onclick="location.href=reg.link">Telegramni ochish</button></div>`;
-  clearInterval(timer);timer=setInterval(check,2000);
-  location.href=reg.link;
-}
-async function check(){
-  try{const u=await api("/api/me");clearInterval(timer);if(!user){user=u;enter()}}catch(e){}
-}
-function enter(){$("nav").hidden=false;$("adm").hidden=!user.admin;shop()}
 
-async function shop(){
-  close_();items=await api("/api/products");
-  $("main").innerHTML=items.length?'<div class="grid">'+items.map(p=>`<div class="item" onclick="detail(${p.id})"><img loading="lazy" src="${API}/img/${p.id}"><p>${esc(p.title)}</p><p class="price">${esc(p.price)}</p></div>`).join("")+"</div>":'<div class="center">Hozircha mahsulot yo\'q. Kanalga post qo\'yilishi bilan shu yerda chiqadi.</div>';
+async function register() {
+  reg = await api("/api/session", "POST");
+  token = reg.token; localStorage.setItem("token", token);
+  $("main").innerHTML = `<div class="card center"><h2>Tasdiqlash kodi</h2><p>Telegram botda shu kodni ko'rsangiz, tasdiqlang:</p><div class="pin">${reg.pin}</div><button onclick="location.href=reg.link">Telegramni ochish</button></div>`;
+  clearInterval(timer); timer = setInterval(check, 2000);
+  location.href = reg.link;
 }
-function open_(h){$("sheet").innerHTML='<button onclick="close_()">Orqaga</button>'+h;$("sheet").style.display="block";$("sheet").scrollTop=0}
-function close_(){$("sheet").style.display="none"}
-function back(){if($("sheet").style.display==="block"){close_();return true}return false}
-function detail(id){
-  const p=items.find(x=>x.id===id);
-  open_(`<img src="${API}/img/${p.id}"><h2>${esc(p.title)}</h2><p class="price">${esc(p.price)}</p><p class="pre">${esc(p.descr)}</p>
-  <button onclick="location.href='https://t.me/Rano_shop5'">Kanalda ko'rish</button>
-  ${user.admin?`<button class="red" onclick="remove(${p.id})">O'chirish</button>`:""}`);
+
+async function check() {
+  try { const u = await api("/api/me"); clearInterval(timer); if (!user) { user = u; enter(); } } catch (e) {}
 }
-async function remove(id){if(confirm("Mahsulot o'chirilsinmi?")){await api("/api/products/"+id,"DELETE");shop()}}
-function profile(){
-  close_();
-  $("main").innerHTML=`<div class="center"><h2>${esc(user.name)}</h2><p>${user.username?"@"+esc(user.username):"Telegram username o'rnatilmagan"}</p></div>`;
+
+function enter() {
+  $("nav").hidden = false;
+  $("adm").hidden = !user.admin;
+  shop();
 }
-function admin(){
-  close_();
-  $("main").innerHTML='<button onclick="showUsers()">Foydalanuvchilar</button><button onclick="shop()">Mahsulotlarni o\'chirish (mahsulotni bosing)</button><button onclick="showDebts()">Qarzlar</button>';
+
+function renderGrid(list) {
+  return list.length
+    ? '<div class="grid">' + list.map(p => `
+        <div class="item" onclick="detail(${p.id})">
+          <img loading="lazy" src="${API}/img/${p.id}" alt="">
+          <div class="item-body">
+            <div class="item-title">${esc(p.title)}</div>
+            <div class="price">${esc(p.price)}</div>
+          </div>
+        </div>`).join("") + '</div>'
+    : '<div class="card center"><p>Hozircha mahsulot topilmadi.</p></div>';
 }
-const label=u=>esc(u.name)+(u.username?" (@"+esc(u.username)+")":"");
-async function showUsers(){
-  users=await api("/api/users");
-  open_(`<h2>Jami: ${users.length}</h2>`+users.map(u=>`<div class="row">${label(u)}<br><small>ID: ${u.id}</small></div>`).join(""));
+
+async function shop() {
+  setTab("tab-shop"); close_();
+  items = await api("/api/products");
+  $("main").innerHTML = `
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="q" type="search" placeholder="Mahsulot qidirish..." oninput="filterShop()">
+    </div>
+    <div id="gridBox">${renderGrid(items)}</div>`;
 }
-async function showDebts(){
-  const [us,ds,ps]=await Promise.all([api("/api/users"),api("/api/debts"),api("/api/products")]);
-  open_(`<h2>Yangi qarz</h2>
-  <select id="u">${us.map(u=>`<option value="${u.id}">${label(u)}</option>`).join("")}</select>
-  <input id="a" type="number" placeholder="Summa (so'm)">
-  <select onchange="$('i').value=this.value"><option value="">Tovarni ro'yxatdan tanlash</option>${ps.map(p=>`<option value="${esc(p.title)}">${esc(p.title)}</option>`).join("")}</select>
-  <input id="i" placeholder="Qaysi tovar uchun">
-  <select id="n" onchange="$('w').placeholder=this.value==='date'?'31.12.2026 18:00':'Qancha vaqtdan keyin'">
-  <option value="min">Daqiqadan keyin</option><option value="hour">Soatdan keyin</option><option value="day" selected>Kundan keyin</option><option value="date">Aniq sana (Toshkent)</option></select>
-  <input id="w" placeholder="Qancha vaqtdan keyin">
-  <button onclick="addDebt()">Qarzni saqlash</button><h2>Qarzlar</h2>`+
-  ds.map(d=>`<div class="row">${label(d)}<br><b>${money(d.amount)} so'm</b>, ${esc(d.item)}<br><small>${new Date(d.due*1000).toLocaleString("ru-RU")}${d.sent?", eslatma yuborilgan":""}</small><button class="red" onclick="paid(${d.id})">To'landi (o'chirish)</button></div>`).join(""));
+
+function filterShop() {
+  const q = ($("q")?.value || "").toLowerCase().trim();
+  const filtered = q ? items.filter(p => (p.title + " " + p.descr).toLowerCase().includes(q)) : items;
+  $("gridBox").innerHTML = renderGrid(filtered);
 }
-async function addDebt(){
-  await api("/api/debts","POST",{user_id:$("u").value,amount:$("a").value,item:$("i").value,unit:$("n").value,when:$("w").value});
-  alert("Saqlandi");showDebts();
+
+function open_(h, title = "") {
+  $("sheet").innerHTML = `
+    <div class="sheet-top">
+      <button class="sheet-back" onclick="close_()">← Orqaga</button>
+      <b style="font-size:15px;color:var(--primary)">${esc(title)}</b>
+    </div>
+    <div class="sheet-content">${h}</div>`;
+  $("sheet").style.display = "block";
+  $("sheet").scrollTop = 0;
 }
-async function paid(id){if(confirm("O'chirilsinmi?")){await api("/api/debts/"+id,"DELETE");showDebts()}}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&reg&&!user)check()});
+function close_() { $("sheet").style.display = "none"; }
+function back() { if ($("sheet").style.display === "block") { close_(); return true; } return false; }
+
+function detail(id) {
+  const p = items.find(x => x.id === id);
+  open_(`
+    <img class="hero-img" src="${API}/img/${p.id}" alt="">
+    <div class="card">
+      <h2>${esc(p.title)}</h2>
+      <p class="price" style="font-size:20px;margin-top:6px">${esc(p.price)}</p>
+      <div class="pre">${esc(p.descr)}</div>
+      <button onclick="location.href='https://t.me/Rano_shop5'">Telegram kanalda ko'rish</button>
+      ${user.admin ? `<button class="red" onclick="remove(${p.id})">Mahsulotni o'chirish</button>` : ""}
+    </div>`, "Mahsulot haqida");
+}
+
+async function remove(id) {
+  if (confirm("Mahsulot o'chirilsinmi?")) { await api("/api/products/" + id, "DELETE"); shop(); }
+}
+
+function profile() {
+  setTab("tab-profile"); close_();
+  const letter = (user.name || "U").charAt(0).toUpperCase();
+  $("main").innerHTML = `
+    <div class="card center">
+      <div class="icon-circle">${esc(letter)}</div>
+      <h2>${esc(user.name)}</h2>
+      <p>${user.username ? "@" + esc(user.username) : "Telegram username o'rnatilmagan"}</p>
+      <button class="outline" style="margin-top:20px" onclick="location.href='https://t.me/Rano_shop5'">Kanalimizga o'tish</button>
+    </div>`;
+}
+
+function admin() {
+  setTab("adm"); close_();
+  $("main").innerHTML = `
+    <h2 style="margin-bottom:8px">Admin panel</h2>
+    <button class="menu-btn" onclick="showUsers()"><div>Foydalanuvchilar<span>Ro'yxatdan o'tgan mijozlar soni</span></div><b>›</b></button>
+    <button class="menu-btn" onclick="shop()"><div>Mahsulotlarni boshqarish<span>O'chirish uchun mahsulotni bosing</span></div><b>›</b></button>
+    <button class="menu-btn" onclick="showDebts()"><div>Qarzlar<span>Yangi qarz qo'shish va eslatmalar</span></div><b>›</b></button>`;
+}
+
+const label = u => esc(u.name) + (u.username ? " (@" + esc(u.username) + ")" : "");
+
+async function showUsers() {
+  users = await api("/api/users");
+  open_(`<div class="card" style="padding:12px 16px"><h2>Jami foydalanuvchilar: ${users.length}</h2></div>` +
+    users.map(u => `<div class="row"><b>${label(u)}</b><br><small>ID: ${u.id}</small></div>`).join(""), "Foydalanuvchilar");
+}
+
+async function showDebts() {
+  const [us, ds, ps] = await Promise.all([api("/api/users"), api("/api/debts"), api("/api/products")]);
+  open_(`
+    <div class="card">
+      <h2 style="margin-bottom:6px">Yangi qarz qo'shish</h2>
+      <select id="u">${us.map(u => `<option value="${u.id}">${label(u)}</option>`).join("")}</select>
+      <input id="a" type="number" placeholder="Summa (so'm)">
+      <select onchange="$('i').value=this.value"><option value="">Tovarni ro'yxatdan tanlash...</option>${ps.map(p => `<option value="${esc(p.title)}">${esc(p.title)}</option>`).join("")}</select>
+      <input id="i" placeholder="Qaysi tovar uchun">
+      <select id="n" onchange="$('w').placeholder=this.value==='date'?'31.12.2026 18:00':'Qancha vaqtdan keyin'">
+        <option value="min">Daqiqadan keyin</option>
+        <option value="hour">Soatdan keyin</option>
+        <option value="day" selected>Kundan keyin</option>
+        <option value="date">Aniq sana (Toshkent)</option>
+      </select>
+      <input id="w" placeholder="Qancha vaqtdan keyin">
+      <button onclick="addDebt()">Qarzni saqlash</button>
+    </div>
+    <div class="section-title">Faol qarzlar (${ds.length})</div>` +
+    (ds.length ? ds.map(d => `
+      <div class="row">
+        <b>${label(d)}</b><br>
+        <div class="price" style="margin:4px 0">${money(d.amount)} so'm</div>
+        <div>${esc(d.item)}</div>
+        <small>${new Date(d.due * 1000).toLocaleString("ru-RU")}${d.sent ? '<span class="badge-sent">eslatilgan</span>' : ""}</small>
+        <button class="red" onclick="paid(${d.id})">To'landi (o'chirish)</button>
+      </div>`).join("") : '<div class="card center"><p>Hozircha qarzlar yo\'q.</p></div>'), "Qarzlar");
+}
+
+async function addDebt() {
+  await api("/api/debts", "POST", { user_id: $("u").value, amount: $("a").value, item: $("i").value, unit: $("n").value, when: $("w").value });
+  alert("Saqlandi!"); showDebts();
+}
+
+async function paid(id) {
+  if (confirm("Qarz o'chirilsinmi?")) { await api("/api/debts/" + id, "DELETE"); showDebts(); }
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && reg && !user) check(); });
 boot();
-</script></body></html>
+</script>
+</body>
+</html>

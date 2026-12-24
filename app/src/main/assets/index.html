@@ -139,6 +139,7 @@
 
     <button class="btn btn-outline" id="useCoinBtn" onclick="toggleCoinUse()">RP COIN ishlatish (5% chegirma)</button>
     <button class="btn" onclick="orderCurrent()">Zakaz berish</button>
+    <button class="btn btn-danger hidden" id="deleteProdBtn" onclick="deleteCurrent()">🗑 Tovarni o‘chirish</button>
 
     <hr style="border:none;border-top:1px solid var(--line);margin:14px 0;">
     <strong>Izohlar (Comment)</strong>
@@ -279,12 +280,17 @@ async function loadProducts() {
 }
 
 async function changePos(pid, oldPos) {
-  const val = prompt("Nechanchi qatorda tursin? (masalan: 1, 2, 3)", oldPos);
+  const val = prompt("Nechanchi qatorda tursin? (O‘chirish uchun «del» deb yozing)", oldPos);
   if (val === null) return;
-  await api(`/api/products/${pid}/position`, {
-    method: 'POST',
-    body: JSON.stringify({ position: parseInt(val, 10) || 100 })
-  });
+  if (val.trim().toLowerCase() === 'del') {
+    if (!confirm("Rostdan ham bu tovarni o‘chirmoqchimisiz?")) return;
+    await api(`/api/products/${pid}`, { method: 'DELETE' });
+  } else {
+    await api(`/api/products/${pid}/position`, {
+      method: 'POST',
+      body: JSON.stringify({ position: parseInt(val, 10) || 100 })
+    });
+  }
   loadProducts();
 }
 
@@ -298,8 +304,29 @@ async function openProd(p) {
   document.getElementById('mLikes').textContent = p.likes_count;
   document.getElementById('mCoinInfo').textContent = p.rp_coin > 0 ? `Sotib olganda +${p.rp_coin} RP COIN` : 'Bu tovarga RP COIN yo‘q';
   document.getElementById('useCoinBtn').textContent = 'RP COIN ishlatish (5% chegirma)';
+
+  // Faqat adminlarga o'chirish tugmasi ko'rinadi
+  const delBtn = document.getElementById('deleteProdBtn');
+  if (ME && ME.admin) {
+    delBtn.classList.remove('hidden');
+  } else {
+    delBtn.classList.add('hidden');
+  }
+
   document.getElementById('prodModal').classList.add('open');
   loadComments(p.id);
+}
+
+async function deleteCurrent() {
+  if (!CURRENT_PROD) return;
+  if (!confirm(`"${CURRENT_PROD.title}" tovarini o‘chirishni xohlaysizmi?`)) return;
+  try {
+    await api(`/api/products/${CURRENT_PROD.id}`, { method: 'DELETE' });
+    closeModal();
+    loadProducts();
+  } catch (e) {
+    alert(e.message);
+  }
 }
 
 function closeModal() {

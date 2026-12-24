@@ -1,211 +1,357 @@
-import os, re, time, html, random, secrets, sqlite3, threading
+import os
+import sqlite3
+import secrets
+import random
+import time
+import urllib.request
+import json
 from datetime import datetime, timezone, timedelta
 from functools import wraps
-import requests, telebot
-from telebot import types
 from flask import Flask, request, jsonify, Response, abort, g
 
-TOKEN = "9270603810:AAH2cnQWlfqY0yctjUEJojNbdS2nBvQjHtg"
+# ==========================================
+# SOZLAMALAR (Rano Shop)
+# ==========================================
+BOT_TOKEN = "9270603810:AAH2cnQWlfqY0yctjUEJojNbdS2nBvQjHtg"
 BOT_USERNAME = "Rano_shopBOT"
-CHANNEL = "Rano_shop5"
-ADMINS = {125122466, 7433342765}
-PORT = int(os.environ.get("PORT", 8080))
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shop.db")
-TZ = timezone(timedelta(hours=5))  # Toshkent
+CHANNEL_USERNAME = "Rano_shop5"
+ADMIN_IDS = {125122466, 7433342765}
 
-bot = telebot.TeleBot(TOKEN)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "rano_shop.db")
+IMG_DIR = os.path.join(BASE_DIR, "images")
+os.makedirs(IMG_DIR, exist_ok=True)
+
+TASHKENT_TZ = timezone(timedelta(hours=5))
+
 app = Flask(__name__)
 
-def q(sql, args=()):
-    con = sqlite3.connect(DB, timeout=15)
-    con.row_factory = sqlite3.Row
+# ==========================================
+# TELEGRAMGA XABAR YUBORISH FUNKSIYASI
+# ==========================================
+def tg_send(chat_id, text):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    payload = json.dumps({
+        "chat_id": chat_id,
+        "text": text
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
     try:
-        with con:
-            cur = con.execute(sql, args)
-            return [dict(r) for r in cur.fetchall()] if cur.description else cur.lastrowid
-    finally:
-        con.close()
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
+    except Exception:
+        pass
+
+# ==========================================
+# CORS (APK ilovadan ulanish uchun)
+# ==========================================
+@app.after_request
+def add_cors(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+    return response
+
+@app.route("/api/<path:_>", methods=["OPTIONS"])
+def options_handler(_):
+    return ("", 204)
+
+# ==========================================
+# MA'LUMOTLAR BAZASI (SQLite)
+# ==========================================
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(DB_PATH)
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+@app.teardown_appcontext
+def close_db(_):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
 
 def init_db():
-    q("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT, username TEXT, created INTEGER)")
-    q("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, code TEXT UNIQUE, pin TEXT, tg_id INTEGER, created INTEGER)")
-    q("CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY AUTOINCREMENT, msg_id INTEGER UNIQUE, file_id TEXT, title TEXT, descr TEXT, price TEXT, deleted INTEGER DEFAULT 0)")
-    q("CREATE TABLE IF NOT EXISTS debts(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, amount INTEGER, item TEXT, due INTEGER, sent INTEGER DEFAULT 0)")
+    db = sqlite3.connect(DB_PATH)
+    c = db.cursor()
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY,
+            name TEXT,
+            username TEXT,
+            created_at INTEGER
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            pin TEXT,
+            user_id INTEGER,
+            created_at INTEGER
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            price TEXT,
+            descr TEXT,
+            img_path TEXT,
+            created_at INTEGER
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS debts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            amount INTEGER,
+            item TEXT,
+            due INTEGER,
+            sent INTEGER DEFAULT 0,
+            created_at INTEGER
+        )
+    """)
+    db.commit()
+    db.close()
 
-def save_user(u):
-    name = " ".join(filter(None, [u.first_name, u.last_name]))
-    q("INSERT INTO users VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, username=excluded.username",
-      (u.id, name, u.username or "", int(time.time())))
+init_db()
 
-# ---------- Kanal postlari ----------
-def parse_post(text):
-    text = (text or "").strip()
-    num = r"(\d{1,3}(?:[ .,\u00a0]\d{3})+|\d+)"
-    m = (re.search(r"(?:narxi?|price|цена)\s*[:\-–—]?\s*" + num + r"\s*(ming|so['’ʻ`]?m|sum|сум|\$)?", text, re.I)
-         or re.search(num + r"\s*(ming(?:\s*so['’ʻ`]?m)?|so['’ʻ`]?m|sum|сум|\$)", text, re.I))
-    price = "Kelishiladi"
-    if m:
-        n = int(re.sub(r"\D", "", m.group(1)))
-        unit = (m.group(2) or "").lower()
-        if unit.startswith("ming"):
-            n *= 1000
-        price = f"${n}" if unit == "$" else f"{n:,}".replace(",", " ") + " so'm"
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
-    title = next((l for l in lines if not (m and m.group(0) in l)), "Yangi mahsulot")
-    return title[:80], text, price
+# ==========================================
+# AVTORIZATSIYA
+# ==========================================
+def get_current_user():
+    token = request.headers.get("Authorization", "").strip()
+    if not token:
+        return None
+    db = get_db()
+    row = db.execute("""
+        SELECT u.id, u.name, u.username
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token = ?
+    """, (token,)).fetchone()
+    if not row:
+        return None
+    return {
+        "id": row["id"],
+        "name": row["name"] or "Foydalanuvchi",
+        "username": row["username"] or "",
+        "admin": row["id"] in ADMIN_IDS
+    }
 
-@bot.channel_post_handler(content_types=["photo"])
-@bot.edited_channel_post_handler(content_types=["photo"])
-def channel_post(m):
-    if (m.chat.username or "").lower() != CHANNEL.lower():
-        return
-    # albomdagi izohsiz qo'shimcha rasmlar alohida mahsulot bo'lmaydi
-    if m.media_group_id and not m.caption:
-        return
-    title, descr, price = parse_post(m.caption)
-    q("INSERT INTO products(msg_id,file_id,title,descr,price) VALUES(?,?,?,?,?) "
-      "ON CONFLICT(msg_id) DO UPDATE SET file_id=excluded.file_id,title=excluded.title,descr=excluded.descr,price=excluded.price",
-      (m.message_id, m.photo[-1].file_id, title, descr, price))
+def auth_required(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        u = get_current_user()
+        if not u:
+            return jsonify({"error": "Avtorizatsiyadan o'ting"}), 401
+        g.user = u
+        return f(*args, **kwargs)
+    return wrapper
 
-# ---------- Ro'yxatdan o'tish ----------
-@bot.message_handler(commands=["start"], chat_types=["private"])
-def start(m):
-    save_user(m.from_user)
-    arg = (m.text.split(maxsplit=1) + [""])[1]
-    if arg.startswith("reg_"):
-        s = q("SELECT * FROM sessions WHERE code=? AND tg_id IS NULL AND created>?", (arg[4:], int(time.time()) - 900))
-        if not s:
-            bot.send_message(m.chat.id, "Havola eskirgan. Ilovadan qayta urinib ko'ring.")
-            return
-        kb = types.InlineKeyboardMarkup()
-        kb.add(types.InlineKeyboardButton("✅ Tasdiqlash", callback_data="ok:" + arg[4:]))
-        bot.send_message(m.chat.id, f"Ilovadagi kod: {s[0]['pin']}\n\nKod telefoningizdagi ilovada ko'rinayotgan bo'lsagina tasdiqlang. "
-                         "Bu havolani sizga boshqa odam yuborgan bo'lsa, bosmang!", reply_markup=kb)
+def admin_required(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        u = get_current_user()
+        if not u:
+            return jsonify({"error": "Avtorizatsiyadan o'ting"}), 401
+        if not u["admin"]:
+            return jsonify({"error": "Faqat admin uchun"}), 403
+        g.user = u
+        return f(*args, **kwargs)
+    return wrapper
+
+# ==========================================
+# ASOSIY SAHIFA (API tekshiruvi)
+# ==========================================
+@app.route("/")
+def index():
+    return jsonify({"status": "ok", "app": "Rano Shop API"})
+
+# ==========================================
+# TELEGRAM WEBHOOK (/webhook)
+# ==========================================
+@app.route("/webhook", methods=["POST"])
+def telegram_webhook():
+    update = request.get_json(silent=True) or {}
+    msg = update.get("message") or update.get("edited_message")
+    if not msg:
+        return jsonify({"ok": True})
+
+    chat = msg.get("chat") or {}
+    user = msg.get("from") or {}
+    chat_id = chat.get("id")
+    uid = user.get("id")
+    text = (msg.get("text") or "").strip()
+
+    if not chat_id or not uid or not text.startswith("/start"):
+        return jsonify({"ok": True})
+
+    first_name = user.get("first_name") or ""
+    last_name = user.get("last_name") or ""
+    full_name = f"{first_name} {last_name}".strip() or "Mijoz"
+    username = user.get("username") or ""
+
+    parts = text.split(maxsplit=1)
+    token = parts[1].strip() if len(parts) > 1 else ""
+
+    db = get_db()
+    db.execute("""
+        INSERT INTO users (id, name, username, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name, username=excluded.username
+    """, (uid, full_name, username, int(time.time())))
+
+    if token:
+        row = db.execute("SELECT user_id FROM sessions WHERE token = ?", (token,)).fetchone()
+        if not row:
+            db.commit()
+            tg_send(chat_id, "Kod eskirgan yoki noto'g'ri. Iltimos, Rano Shop ilovasiga qaytib qaytadan urinib ko'ring.")
+            return jsonify({"ok": True})
+
+        if row["user_id"] == uid:
+            db.commit()
+            tg_send(chat_id, "Siz allaqachon ro'yxatdan o'tgansiz! Ilovaga qaytishingiz mumkin.")
+            return jsonify({"ok": True})
+
+        db.execute("UPDATE sessions SET user_id = ? WHERE token = ?", (uid, token))
+        db.commit()
+        tg_send(chat_id, "Siz muvaffaqiyatli ro'yxatdan o'tdingiz! Rano Shop ilovasiga qaytishingiz mumkin.")
     else:
-        bot.send_message(m.chat.id, "Siz muvaffaqiyatli ro'yxatdan o'tdingiz!")
+        db.commit()
+        tg_send(chat_id, "Kirish uchun Rano Shop ilovasidagi «Telegram orqali ro'yxatdan o'tish» tugmasini bosing.")
 
-@bot.callback_query_handler(func=lambda c: c.data.startswith("ok:"))
-def confirm(c):
-    save_user(c.from_user)
-    code = c.data[3:]
-    q("UPDATE sessions SET tg_id=? WHERE code=? AND tg_id IS NULL AND created>?", (c.from_user.id, code, int(time.time()) - 900))
-    ok = q("SELECT 1 FROM sessions WHERE code=? AND tg_id=?", (code, c.from_user.id))
-    bot.answer_callback_query(c.id)
-    bot.edit_message_text("Siz muvaffaqiyatli ro'yxatdan o'tdingiz! Ilovaga qayting." if ok else "Havola eskirgan.",
-                          c.message.chat.id, c.message.message_id)
+    return jsonify({"ok": True})
 
-# ---------- API ----------
-@app.after_request
-def cors(r):
-    r.headers["Access-Control-Allow-Origin"] = "*"
-    r.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
-    r.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
-    return r
+# ==========================================
+# SESSIYA VA PROFIL
+# ==========================================
+@app.route("/api/session", methods=["POST"])
+def create_session():
+    token = secrets.token_urlsafe(24)
+    pin = str(random.randint(1000, 9999))
+    now = int(time.time())
+    db = get_db()
+    db.execute(
+        "INSERT INTO sessions (token, pin, user_id, created_at) VALUES (?, ?, NULL, ?)",
+        (token, pin, now)
+    )
+    db.commit()
+    link = f"https://t.me/{BOT_USERNAME}?start={token}"
+    return jsonify({"token": token, "pin": pin, "link": link})
 
-def auth(admin=False):
-    def deco(fn):
-        @wraps(fn)
-        def wrap(*a, **kw):
-            t = request.headers.get("Authorization", "")
-            s = q("SELECT u.* FROM sessions s JOIN users u ON u.id=s.tg_id WHERE s.token=?", (t,))
-            if not s:
-                abort(401)
-            g.user = s[0]
-            if admin and g.user["id"] not in ADMINS:
-                abort(403)
-            return fn(*a, **kw)
-        return wrap
-    return deco
+@app.route("/api/me", methods=["GET"])
+@auth_required
+def api_me():
+    return jsonify(g.user)
 
-@app.post("/api/session")
-def new_session():
-    token, code, pin = secrets.token_urlsafe(32), secrets.token_hex(12), str(random.randint(1000, 9999))
-    q("DELETE FROM sessions WHERE tg_id IS NULL AND created<?", (int(time.time()) - 900,))
-    q("INSERT INTO sessions VALUES(?,?,?,NULL,?)", (token, code, pin, int(time.time())))
-    return jsonify(token=token, pin=pin, link=f"https://t.me/{BOT_USERNAME}?start=reg_{code}")
+# ==========================================
+# MAHSULOTLAR
+# ==========================================
+@app.route("/api/products", methods=["GET"])
+@auth_required
+def list_products():
+    db = get_db()
+    rows = db.execute("SELECT id, title, price, descr FROM products ORDER BY id DESC").fetchall()
+    return jsonify([dict(r) for r in rows])
 
-@app.get("/api/me")
-@auth()
-def me():
-    return jsonify(**g.user, admin=g.user["id"] in ADMINS)
-
-@app.get("/api/products")
-@auth()
-def products():
-    return jsonify(q("SELECT id,title,descr,price FROM products WHERE deleted=0 ORDER BY msg_id DESC"))
-
-@app.get("/img/<int:pid>")
-def image(pid):
-    p = q("SELECT file_id FROM products WHERE id=? AND deleted=0", (pid,))
-    if not p:
-        abort(404)
-    # token ilovaga chiqib ketmasligi uchun rasm server orqali beriladi
-    try:
-        path = bot.get_file(p[0]["file_id"]).file_path
-        r = requests.get(f"https://api.telegram.org/file/bot{TOKEN}/{path}", timeout=30)
-        r.raise_for_status()
-    except Exception:
-        abort(502)
-    return Response(r.content, mimetype="image/jpeg", headers={"Cache-Control": "max-age=86400"})
-
-@app.delete("/api/products/<int:pid>")
-@auth(admin=True)
-def del_product(pid):
-    q("UPDATE products SET deleted=1 WHERE id=?", (pid,))
-    return jsonify(ok=True)
-
-@app.get("/api/users")
-@auth(admin=True)
-def users():
-    return jsonify(q("SELECT * FROM users ORDER BY created DESC"))
-
-@app.get("/api/debts")
-@auth(admin=True)
-def debts():
-    return jsonify(q("SELECT d.*,u.name,u.username FROM debts d JOIN users u ON u.id=d.user_id ORDER BY d.due"))
-
-@app.post("/api/debts")
-@auth(admin=True)
-def add_debt():
-    d = request.get_json(silent=True) or {}
-    try:
-        uid, amount, item = int(d["user_id"]), int(d["amount"]), str(d["item"]).strip()[:200]
-        if d["unit"] == "date":
-            due = int(datetime.strptime(d["when"].strip(), "%d.%m.%Y %H:%M").replace(tzinfo=TZ).timestamp())
-        else:
-            due = int(time.time() + float(d["when"]) * {"min": 60, "hour": 3600, "day": 86400}[d["unit"]])
-        assert amount > 0 and item and due > time.time() and q("SELECT 1 FROM users WHERE id=?", (uid,))
-    except Exception:
-        return jsonify(error="Ma'lumotlarni tekshiring (sana: 31.12.2026 18:00, kelajakda bo'lsin)"), 400
-    q("INSERT INTO debts(user_id,amount,item,due) VALUES(?,?,?,?)", (uid, amount, item, due))
-    return jsonify(ok=True)
-
-@app.delete("/api/debts/<int:did>")
-@auth(admin=True)
-def del_debt(did):
-    q("DELETE FROM debts WHERE id=?", (did,))
-    return jsonify(ok=True)
-
-# ---------- Eslatmalar ----------
-def reminder_loop():
-    while True:
+@app.route("/api/products/<int:pid>", methods=["DELETE"])
+@admin_required
+def delete_product(pid):
+    db = get_db()
+    row = db.execute("SELECT img_path FROM products WHERE id = ?", (pid,)).fetchone()
+    if row and row["img_path"] and os.path.exists(row["img_path"]):
         try:
-            for d in q("SELECT * FROM debts WHERE sent=0 AND due<=?", (int(time.time()),)):
-                try:
-                    money = f"{d['amount']:,}".replace(",", " ")
-                    bot.send_message(d["user_id"], f"🔔 <b>Rano_shop eslatmasi</b>\n\nQarzingiz: <b>{money} so'm</b>\n"
-                                     f"Tovar: {html.escape(d['item'])}\n\nIltimos, to'lovni amalga oshiring.", parse_mode="HTML")
-                    q("UPDATE debts SET sent=1 WHERE id=?", (d["id"],))
-                except Exception as e:
-                    print("Eslatma yuborilmadi:", d["id"], type(e).__name__)
-        except Exception as e:
-            print("Eslatma xatosi:", type(e).__name__)
-        time.sleep(30)
+            os.remove(row["img_path"])
+        except OSError:
+            pass
+    db.execute("DELETE FROM products WHERE id = ?", (pid,))
+    db.commit()
+    return jsonify({"ok": True})
+
+@app.route("/img/<int:pid>", methods=["GET"])
+def product_image(pid):
+    db = get_db()
+    row = db.execute("SELECT img_path FROM products WHERE id = ?", (pid,)).fetchone()
+    if not row or not row["img_path"] or not os.path.exists(row["img_path"]):
+        abort(404)
+    with open(row["img_path"], "rb") as f:
+        data = f.read()
+    return Response(data, mimetype="image/jpeg")
+
+# ==========================================
+# ADMIN: FOYDALANUVCHILAR
+# ==========================================
+@app.route("/api/users", methods=["GET"])
+@admin_required
+def list_users():
+    db = get_db()
+    rows = db.execute("SELECT id, name, username FROM users ORDER BY created_at DESC").fetchall()
+    return jsonify([dict(r) for r in rows])
+
+# ==========================================
+# ADMIN: QARZLAR
+# ==========================================
+def parse_due(unit, when_str):
+    now = datetime.now(TASHKENT_TZ)
+    when_str = str(when_str or "").strip()
+    if unit == "date":
+        dt = datetime.strptime(when_str, "%d.%m.%Y %H:%M").replace(tzinfo=TASHKENT_TZ)
+        return int(dt.timestamp())
+    n = int(when_str or "1")
+    if unit == "min":
+        return int((now + timedelta(minutes=n)).timestamp())
+    if unit == "hour":
+        return int((now + timedelta(hours=n)).timestamp())
+    return int((now + timedelta(days=n)).timestamp())
+
+@app.route("/api/debts", methods=["GET"])
+@admin_required
+def list_debts():
+    db = get_db()
+    rows = db.execute("""
+        SELECT d.id, d.user_id, d.amount, d.item, d.due, d.sent,
+               u.name, u.username
+        FROM debts d
+        LEFT JOIN users u ON u.id = d.user_id
+        ORDER BY d.due ASC
+    """).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+@app.route("/api/debts", methods=["POST"])
+@admin_required
+def add_debt():
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = int(data.get("user_id"))
+        amount = int(data.get("amount"))
+        item = str(data.get("item") or "").strip()
+        unit = str(data.get("unit") or "day")
+        due = parse_due(unit, data.get("when"))
+    except Exception:
+        return jsonify({"error": "Ma'lumotlar noto'g'ri kiritilgan"}), 400
+
+    db = get_db()
+    db.execute(
+        "INSERT INTO debts (user_id, amount, item, due, sent, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+        (user_id, amount, item, due, int(time.time()))
+    )
+    db.commit()
+    return jsonify({"ok": True})
+
+@app.route("/api/debts/<int:did>", methods=["DELETE"])
+@admin_required
+def delete_debt(did):
+    db = get_db()
+    db.execute("DELETE FROM debts WHERE id = ?", (did,))
+    db.commit()
+    return jsonify({"ok": True})
 
 if __name__ == "__main__":
-    init_db()
-    bot.remove_webhook()
-    threading.Thread(target=reminder_loop, daemon=True).start()
-    threading.Thread(target=lambda: bot.infinity_polling(
-        allowed_updates=["message", "callback_query", "channel_post", "edited_channel_post"]), daemon=True).start()
-    app.run(host="0.0.0.0", port=PORT, threaded=True)
+    app.run(host="0.0.0.0", port=5000, debug=True)
+

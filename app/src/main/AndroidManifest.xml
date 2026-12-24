@@ -5,7 +5,9 @@
         android:label="Rano shop"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:icon="@drawable/app_icon"
+        android:roundIcon="@drawable/app_icon">
         <activity
             android:name=".MainActivity"
             android:exported="true"

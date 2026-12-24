@@ -1,1 +1,1 @@
-const API = "https://Ramziddin4433.pythonanywhere.com";
+const API = "https://ramziddin4433.pythonanywhere.com";
